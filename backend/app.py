@@ -2,31 +2,89 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 from dotenv import load_dotenv
 import os
-import json
 
 load_dotenv()
 
 app = Flask(__name__)
 CORS(app)
 
-USE_LIVE_API = os.getenv("USE_LIVE_API", "false").lower() == "true"
-
-if USE_LIVE_API:
-    from amazon_api import AmazonAPI
-    amazon = AmazonAPI()
-else:
-    from mock_api import MockAmazonAPI
-    amazon = MockAmazonAPI()
-
+from mock_api import MockAmazonAPI
 from inventory_parser import parse_inventory_file
+
+# Start with mock API — switches to live when credentials are provided
+amazon = MockAmazonAPI()
+api_mode = "demo"
+
+
+def get_api():
+    """Get the current API client (mock or live)."""
+    return amazon
 
 
 @app.route("/api/health", methods=["GET"])
 def health():
     return jsonify({
         "status": "ok",
-        "mode": "live" if USE_LIVE_API else "demo",
+        "mode": api_mode,
     })
+
+
+@app.route("/api/connect", methods=["POST"])
+def connect_api():
+    """Connect to Amazon SP-API with provided credentials."""
+    global amazon, api_mode
+
+    data = request.get_json()
+    if not data:
+        return jsonify({"error": "No credentials provided"}), 400
+
+    refresh_token = data.get("refresh_token", "").strip()
+    client_id = data.get("client_id", "").strip()
+    client_secret = data.get("client_secret", "").strip()
+    seller_id = data.get("seller_id", "").strip()
+
+    if not all([refresh_token, client_id, client_secret]):
+        return jsonify({"error": "Missing required credentials (refresh_token, client_id, client_secret)"}), 400
+
+    try:
+        # Set env vars for sp-api library
+        os.environ["SP_API_REFRESH_TOKEN"] = refresh_token
+        os.environ["LWA_APP_ID"] = client_id
+        os.environ["LWA_CLIENT_SECRET"] = client_secret
+        if seller_id:
+            os.environ["SP_API_SELLER_ID"] = seller_id
+
+        from amazon_api import AmazonAPI
+        amazon = AmazonAPI()
+        api_mode = "live"
+
+        return jsonify({
+            "status": "connected",
+            "mode": "live",
+            "message": "Successfully connected to Amazon SP-API",
+        })
+    except Exception as e:
+        # Fall back to demo mode
+        amazon = MockAmazonAPI()
+        api_mode = "demo"
+        return jsonify({
+            "error": f"Failed to connect: {str(e)}",
+            "mode": "demo",
+        }), 400
+
+
+@app.route("/api/disconnect", methods=["POST"])
+def disconnect_api():
+    """Switch back to demo mode."""
+    global amazon, api_mode
+    amazon = MockAmazonAPI()
+    api_mode = "demo"
+
+    # Clear env vars
+    for key in ["SP_API_REFRESH_TOKEN", "LWA_APP_ID", "LWA_CLIENT_SECRET", "SP_API_SELLER_ID"]:
+        os.environ.pop(key, None)
+
+    return jsonify({"status": "disconnected", "mode": "demo"})
 
 
 @app.route("/api/upload", methods=["POST"])
@@ -61,6 +119,7 @@ def lookup_asins():
     if not data or "items" not in data:
         return jsonify({"error": "No items provided"}), 400
 
+    api = get_api()
     items = data["items"]
     results = []
 
@@ -69,8 +128,7 @@ def lookup_asins():
         if not upc:
             continue
 
-        # Look up ASIN from UPC
-        asin_data = amazon.lookup_by_upc(upc)
+        asin_data = api.lookup_by_upc(upc)
         if not asin_data:
             results.append({
                 **item,
@@ -79,10 +137,8 @@ def lookup_asins():
             })
             continue
 
-        # Get pricing data
-        pricing = amazon.get_pricing(asin_data["asin"])
+        pricing = api.get_pricing(asin_data["asin"])
 
-        # Calculate margins
         wholesale_cost = float(item.get("cost", 0))
         buy_box_price = pricing.get("buy_box_price", 0)
         fba_fee = pricing.get("fba_fee", 0)
@@ -118,7 +174,8 @@ def lookup_asins():
 @app.route("/api/existing-inventory", methods=["GET"])
 def get_existing_inventory():
     """Get current seller inventory ASINs."""
-    inventory = amazon.get_my_inventory()
+    api = get_api()
+    inventory = api.get_my_inventory()
     return jsonify({
         "asins": [item["asin"] for item in inventory],
         "inventory": inventory,
@@ -133,8 +190,9 @@ def add_listings():
     if not data or "items" not in data:
         return jsonify({"error": "No items provided"}), 400
 
+    api = get_api()
     items = data["items"]
-    results = amazon.add_to_inventory(items)
+    results = api.add_to_inventory(items)
 
     return jsonify({
         "results": results,
@@ -160,6 +218,6 @@ def generate_flat_file():
 
 
 if __name__ == "__main__":
-    print(f"\n  Amazon Lister API running in {'LIVE' if USE_LIVE_API else 'DEMO'} mode")
+    print(f"\n  Amazon Lister API running in DEMO mode")
     print(f"  http://localhost:5000\n")
     app.run(debug=True, port=5000)

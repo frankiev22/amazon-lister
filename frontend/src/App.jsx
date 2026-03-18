@@ -4,6 +4,7 @@ import FileUpload from './components/FileUpload'
 import InventoryTable from './components/InventoryTable'
 import ResultsTable from './components/ResultsTable'
 import Summary from './components/Summary'
+import Settings from './components/Settings'
 
 function App() {
   const [step, setStep] = useState(1)
@@ -14,6 +15,7 @@ function App() {
   const [existingAsins, setExistingAsins] = useState([])
   const [loading, setLoading] = useState(false)
   const [addResults, setAddResults] = useState(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   useEffect(() => {
     fetch('/api/health')
@@ -121,14 +123,31 @@ function App() {
   return (
     <div className="app">
       <header>
-        <h1>Amazon Inventory Lister</h1>
-        <p className="subtitle">
-          Upload distributor inventory &rarr; Match ASINs &rarr; Calculate margins &rarr; Add to your store
-        </p>
-        {mode === 'demo' && <span className="badge demo">DEMO MODE</span>}
-        {mode === 'live' && <span className="badge live">LIVE</span>}
-        {mode === 'offline' && <span className="badge offline">API OFFLINE</span>}
+        <div className="header-row">
+          <div />
+          <div className="header-center">
+            <h1>Amazon Inventory Lister</h1>
+            <p className="subtitle">
+              Upload distributor inventory &rarr; Match ASINs &rarr; Calculate margins &rarr; Add to your store
+            </p>
+          </div>
+          <button className="settings-btn" onClick={() => setSettingsOpen(true)} title="Settings">
+            &#9881;
+          </button>
+        </div>
+        <div className="badge-row">
+          {mode === 'demo' && <span className="badge demo" onClick={() => setSettingsOpen(true)} style={{cursor:'pointer'}}>DEMO MODE — Click to connect API</span>}
+          {mode === 'live' && <span className="badge live">LIVE</span>}
+          {mode === 'offline' && <span className="badge offline">API OFFLINE</span>}
+        </div>
       </header>
+
+      <Settings
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        mode={mode}
+        onModeChange={setMode}
+      />
 
       <div className="steps">
         <div className={`step-indicator ${step >= 1 ? 'active' : ''} ${step > 1 ? 'done' : ''}`}>
