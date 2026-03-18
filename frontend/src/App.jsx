@@ -16,11 +16,15 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [addResults, setAddResults] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [apiStatus, setApiStatus] = useState({ keepa: 'demo', selleramp: 'demo' })
 
   useEffect(() => {
     fetch('/api/health')
       .then(r => r.json())
-      .then(data => setMode(data.mode))
+      .then(data => {
+        setMode(data.mode)
+        setApiStatus({ keepa: data.keepa || 'demo', selleramp: data.selleramp || 'demo' })
+      })
       .catch(() => setMode('offline'))
   }, [])
 
@@ -147,6 +151,8 @@ function App() {
         onClose={() => setSettingsOpen(false)}
         mode={mode}
         onModeChange={setMode}
+        apiStatus={apiStatus}
+        onApiStatusChange={setApiStatus}
       />
 
       <div className="steps">

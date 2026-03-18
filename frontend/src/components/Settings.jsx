@@ -1,24 +1,29 @@
 import { useState, useEffect } from 'react'
 
 const STORAGE_KEY = 'amazon_lister_credentials'
+const KEEPA_KEY = 'amazon_lister_keepa'
+const SELLERAMP_KEY = 'amazon_lister_selleramp'
 
-export default function Settings({ isOpen, onClose, mode, onModeChange }) {
+export default function Settings({ isOpen, onClose, mode, onModeChange, apiStatus, onApiStatusChange }) {
   const [credentials, setCredentials] = useState({
     refresh_token: '',
     client_id: '',
     client_secret: '',
     seller_id: '',
   })
+  const [keepaKey, setKeepaKey] = useState('')
+  const [sellerampKey, setSellerampKey] = useState('')
   const [status, setStatus] = useState(null)
-  const [connecting, setConnecting] = useState(false)
+  const [connecting, setConnecting] = useState(null) // 'amazon', 'keepa', 'selleramp', or null
+  const [activeTab, setActiveTab] = useState('amazon')
 
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY)
-    if (saved) {
-      try {
-        setCredentials(JSON.parse(saved))
-      } catch {}
-    }
+    if (saved) try { setCredentials(JSON.parse(saved)) } catch {}
+    const savedKeepa = localStorage.getItem(KEEPA_KEY)
+    if (savedKeepa) setKeepaKey(savedKeepa)
+    const savedSA = localStorage.getItem(SELLERAMP_KEY)
+    if (savedSA) setSellerampKey(savedSA)
   }, [])
 
   const handleChange = (field, value) => {
@@ -26,12 +31,9 @@ export default function Settings({ isOpen, onClose, mode, onModeChange }) {
   }
 
   const handleConnect = async () => {
-    setConnecting(true)
+    setConnecting('amazon')
     setStatus(null)
-
-    // Save to localStorage
     localStorage.setItem(STORAGE_KEY, JSON.stringify(credentials))
-
     try {
       const res = await fetch('/api/connect', {
         method: 'POST',
@@ -39,31 +41,74 @@ export default function Settings({ isOpen, onClose, mode, onModeChange }) {
         body: JSON.stringify(credentials),
       })
       const data = await res.json()
-
-      if (data.error) {
-        setStatus({ type: 'error', message: data.error })
-      } else {
-        setStatus({ type: 'success', message: data.message })
-        onModeChange('live')
-      }
-    } catch (err) {
-      setStatus({ type: 'error', message: 'Failed to connect to backend' })
-    }
-    setConnecting(false)
+      if (data.error) setStatus({ type: 'error', message: data.error })
+      else { setStatus({ type: 'success', message: data.message }); onModeChange('live') }
+    } catch { setStatus({ type: 'error', message: 'Failed to connect to backend' }) }
+    setConnecting(null)
   }
 
   const handleDisconnect = async () => {
-    try {
-      await fetch('/api/disconnect', { method: 'POST' })
-      onModeChange('demo')
-      setStatus({ type: 'info', message: 'Switched to demo mode' })
-    } catch {}
+    await fetch('/api/disconnect', { method: 'POST' })
+    onModeChange('demo')
+    setStatus({ type: 'info', message: 'Switched to demo mode' })
   }
 
-  const handleClear = () => {
+  const handleConnectKeepa = async () => {
+    setConnecting('keepa')
+    setStatus(null)
+    localStorage.setItem(KEEPA_KEY, keepaKey)
+    try {
+      const res = await fetch('/api/connect-keepa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_key: keepaKey }),
+      })
+      const data = await res.json()
+      if (data.error) setStatus({ type: 'error', message: data.error })
+      else { setStatus({ type: 'success', message: data.message }); onApiStatusChange(s => ({ ...s, keepa: 'live' })) }
+    } catch { setStatus({ type: 'error', message: 'Failed to connect Keepa' }) }
+    setConnecting(null)
+  }
+
+  const handleDisconnectKeepa = async () => {
+    await fetch('/api/disconnect-keepa', { method: 'POST' })
+    onApiStatusChange(s => ({ ...s, keepa: 'demo' }))
+    setStatus({ type: 'info', message: 'Keepa switched to demo mode' })
+  }
+
+  const handleConnectSellerAmp = async () => {
+    setConnecting('selleramp')
+    setStatus(null)
+    localStorage.setItem(SELLERAMP_KEY, sellerampKey)
+    try {
+      const res = await fetch('/api/connect-selleramp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_key: sellerampKey }),
+      })
+      const data = await res.json()
+      if (data.error) setStatus({ type: 'error', message: data.error })
+      else { setStatus({ type: 'success', message: data.message }); onApiStatusChange(s => ({ ...s, selleramp: 'live' })) }
+    } catch { setStatus({ type: 'error', message: 'Failed to connect SellerAmp' }) }
+    setConnecting(null)
+  }
+
+  const handleDisconnectSellerAmp = async () => {
+    await fetch('/api/disconnect-selleramp', { method: 'POST' })
+    onApiStatusChange(s => ({ ...s, selleramp: 'demo' }))
+    setStatus({ type: 'info', message: 'SellerAmp switched to demo mode' })
+  }
+
+  const handleClearAll = () => {
     localStorage.removeItem(STORAGE_KEY)
+    localStorage.removeItem(KEEPA_KEY)
+    localStorage.removeItem(SELLERAMP_KEY)
     setCredentials({ refresh_token: '', client_id: '', client_secret: '', seller_id: '' })
+    setKeepaKey('')
+    setSellerampKey('')
     handleDisconnect()
+    handleDisconnectKeepa()
+    handleDisconnectSellerAmp()
   }
 
   if (!isOpen) return null
@@ -72,109 +117,123 @@ export default function Settings({ isOpen, onClose, mode, onModeChange }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>Amazon SP-API Settings</h2>
+          <h2>API Settings</h2>
           <button className="modal-close" onClick={onClose}>&times;</button>
         </div>
 
         <div className="modal-body">
           <p className="settings-desc">
-            Connect your Amazon Seller account to use live data. Credentials are stored
-            locally in your browser — never sent anywhere except your own backend.
+            Connect your APIs for live data. All keys are stored locally in your browser.
           </p>
 
-          <div className="settings-status">
-            <span className={`status-dot ${mode === 'live' ? 'live' : 'demo'}`} />
-            <span>Currently: <strong>{mode === 'live' ? 'Connected (Live)' : 'Demo Mode'}</strong></span>
+          <div className="api-status-row">
+            <div className="api-status-item">
+              <span className={`status-dot ${mode === 'live' ? 'live' : 'demo'}`} />
+              <span>SP-API</span>
+            </div>
+            <div className="api-status-item">
+              <span className={`status-dot ${apiStatus.keepa === 'live' ? 'live' : 'demo'}`} />
+              <span>Keepa</span>
+            </div>
+            <div className="api-status-item">
+              <span className={`status-dot ${apiStatus.selleramp === 'live' ? 'live' : 'demo'}`} />
+              <span>SellerAmp</span>
+            </div>
           </div>
 
-          <div className="form-group">
-            <label>Refresh Token <span className="required">*</span></label>
-            <input
-              type="password"
-              value={credentials.refresh_token}
-              onChange={e => handleChange('refresh_token', e.target.value)}
-              placeholder="Atzr|..."
-            />
+          <div className="settings-tabs">
+            <button className={activeTab === 'amazon' ? 'active' : ''} onClick={() => { setActiveTab('amazon'); setStatus(null) }}>Amazon SP-API</button>
+            <button className={activeTab === 'keepa' ? 'active' : ''} onClick={() => { setActiveTab('keepa'); setStatus(null) }}>Keepa</button>
+            <button className={activeTab === 'selleramp' ? 'active' : ''} onClick={() => { setActiveTab('selleramp'); setStatus(null) }}>SellerAmp</button>
           </div>
 
-          <div className="form-group">
-            <label>LWA Client ID <span className="required">*</span></label>
-            <input
-              type="text"
-              value={credentials.client_id}
-              onChange={e => handleChange('client_id', e.target.value)}
-              placeholder="amzn1.application-oa2-client...."
-            />
-          </div>
+          {activeTab === 'amazon' && (
+            <>
+              <div className="form-group">
+                <label>Refresh Token <span className="required">*</span></label>
+                <input type="password" value={credentials.refresh_token} onChange={e => handleChange('refresh_token', e.target.value)} placeholder="Atzr|..." />
+              </div>
+              <div className="form-group">
+                <label>LWA Client ID <span className="required">*</span></label>
+                <input type="text" value={credentials.client_id} onChange={e => handleChange('client_id', e.target.value)} placeholder="amzn1.application-oa2-client...." />
+              </div>
+              <div className="form-group">
+                <label>LWA Client Secret <span className="required">*</span></label>
+                <input type="password" value={credentials.client_secret} onChange={e => handleChange('client_secret', e.target.value)} placeholder="amzn1.oa2-cs.v1...." />
+              </div>
+              <div className="form-group">
+                <label>Seller ID <span className="optional">(optional)</span></label>
+                <input type="text" value={credentials.seller_id} onChange={e => handleChange('seller_id', e.target.value)} placeholder="A1B2C3D4E5F6G7" />
+                <span className="form-hint">Required for adding listings.</span>
+              </div>
+              <div className="settings-actions">
+                {mode === 'live' ? (
+                  <button className="btn secondary" onClick={handleDisconnect}>Disconnect</button>
+                ) : (
+                  <button className="btn primary" onClick={handleConnect}
+                    disabled={connecting === 'amazon' || !credentials.refresh_token || !credentials.client_id || !credentials.client_secret}>
+                    {connecting === 'amazon' ? 'Connecting...' : 'Connect'}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
 
-          <div className="form-group">
-            <label>LWA Client Secret <span className="required">*</span></label>
-            <input
-              type="password"
-              value={credentials.client_secret}
-              onChange={e => handleChange('client_secret', e.target.value)}
-              placeholder="amzn1.oa2-cs.v1...."
-            />
-          </div>
+          {activeTab === 'keepa' && (
+            <>
+              <p className="settings-desc" style={{marginBottom: 12}}>
+                Keepa provides historical pricing, sales rank trends, and Buy Box history.
+                Needed for the "No Buy Box" fallback pricing rule.
+              </p>
+              <div className="form-group">
+                <label>Keepa API Key <span className="required">*</span></label>
+                <input type="password" value={keepaKey} onChange={e => setKeepaKey(e.target.value)} placeholder="Your Keepa API key..." />
+                <span className="form-hint">Get your key from keepa.com under Settings &gt; API</span>
+              </div>
+              <div className="settings-actions">
+                {apiStatus.keepa === 'live' ? (
+                  <button className="btn secondary" onClick={handleDisconnectKeepa}>Disconnect</button>
+                ) : (
+                  <button className="btn primary" onClick={handleConnectKeepa} disabled={connecting === 'keepa' || !keepaKey}>
+                    {connecting === 'keepa' ? 'Connecting...' : 'Connect Keepa'}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
 
-          <div className="form-group">
-            <label>Seller ID <span className="optional">(optional)</span></label>
-            <input
-              type="text"
-              value={credentials.seller_id}
-              onChange={e => handleChange('seller_id', e.target.value)}
-              placeholder="A1B2C3D4E5F6G7"
-            />
-            <span className="form-hint">Required for adding listings. Found in Seller Central under Account Info.</span>
-          </div>
+          {activeTab === 'selleramp' && (
+            <>
+              <p className="settings-desc" style={{marginBottom: 12}}>
+                SellerAmp SAS provides detailed offer breakdowns — FBA vs FBM sellers,
+                Buy Box winner analysis, and restriction/hazmat alerts.
+              </p>
+              <div className="form-group">
+                <label>SellerAmp API Key <span className="required">*</span></label>
+                <input type="password" value={sellerampKey} onChange={e => setSellerampKey(e.target.value)} placeholder="Your SellerAmp SAS API key..." />
+                <span className="form-hint">Get your key from sas.selleramp.com under Settings &gt; API</span>
+              </div>
+              <div className="settings-actions">
+                {apiStatus.selleramp === 'live' ? (
+                  <button className="btn secondary" onClick={handleDisconnectSellerAmp}>Disconnect</button>
+                ) : (
+                  <button className="btn primary" onClick={handleConnectSellerAmp} disabled={connecting === 'selleramp' || !sellerampKey}>
+                    {connecting === 'selleramp' ? 'Connecting...' : 'Connect SellerAmp'}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
 
           {status && (
-            <div className={`settings-alert ${status.type}`}>
+            <div className={`settings-alert ${status.type}`} style={{marginTop: 16}}>
               {status.message}
             </div>
           )}
 
-          <div className="settings-actions">
-            {mode === 'live' ? (
-              <button className="btn secondary" onClick={handleDisconnect}>
-                Switch to Demo
-              </button>
-            ) : (
-              <button
-                className="btn primary"
-                onClick={handleConnect}
-                disabled={connecting || !credentials.refresh_token || !credentials.client_id || !credentials.client_secret}
-              >
-                {connecting ? 'Connecting...' : 'Connect to Amazon'}
-              </button>
-            )}
-            <button className="btn secondary" onClick={handleClear}>
-              Clear Credentials
-            </button>
+          <div className="settings-actions" style={{marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 16}}>
+            <button className="btn secondary" onClick={handleClearAll}>Clear All Credentials</button>
           </div>
-
-          <details className="setup-guide">
-            <summary>How to get SP-API credentials</summary>
-            <ol>
-              <li>Log in to <strong>Amazon Seller Central</strong></li>
-              <li>Go to <strong>Apps & Services &gt; Develop Apps</strong></li>
-              <li>Click <strong>"Add new app client"</strong></li>
-              <li>Select <strong>SP API</strong> as the API type</li>
-              <li>Fill in the app name (e.g., "Inventory Lister")</li>
-              <li>For IAM ARN, you'll need an AWS account — create one and set up an IAM user with the <code>SellingPartnerAPIRole</code></li>
-              <li>Under <strong>Roles</strong>, request these:
-                <ul>
-                  <li>Product Listing</li>
-                  <li>Pricing</li>
-                  <li>Inventory</li>
-                </ul>
-              </li>
-              <li>Submit and wait for approval (usually 1-3 days)</li>
-              <li>Once approved, go to <strong>Authorize</strong> to generate your <strong>Refresh Token</strong></li>
-              <li>Your <strong>Client ID</strong> and <strong>Client Secret</strong> are on the app detail page under "LWA Credentials"</li>
-              <li>Your <strong>Seller ID</strong> is under <strong>Settings &gt; Account Info &gt; Merchant Token</strong></li>
-            </ol>
-          </details>
         </div>
       </div>
     </div>

@@ -707,6 +707,124 @@ input[type="checkbox"] {
   color: var(--accent);
 }
 
+/* Settings tabs */
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 4px;
+  margin-bottom: 20px;
+}
+.settings-tabs button {
+  flex: 1;
+  padding: 8px 12px;
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.settings-tabs button:hover { color: var(--text); }
+.settings-tabs button.active { background: var(--accent); color: white; }
+
+.api-status-row {
+  display: flex;
+  gap: 16px;
+  padding: 10px 14px;
+  background: var(--bg);
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+.api-status-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+/* Expanded detail row */
+.detail-row td {
+  padding: 0 !important;
+  border-bottom: 2px solid var(--accent) !important;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  padding: 16px 20px;
+  background: var(--bg);
+}
+
+.detail-section h4 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--accent);
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.detail-item {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 3px 0;
+  gap: 8px;
+}
+.detail-item span:first-child { color: var(--text-dim); }
+.detail-item span:last-child { color: var(--text-bright); }
+.detail-item .bold { font-weight: 600; }
+
+/* Strategy tags */
+.tag.strategy-match_buy_box { background: var(--green-bg); color: var(--green); }
+.tag.strategy-undercut_fba { background: rgba(59, 130, 246, 0.1); color: var(--accent); }
+.tag.strategy-historical_avg { background: var(--yellow-bg); color: var(--yellow); }
+.tag.strategy-historical_fba_avg { background: var(--yellow-bg); color: var(--yellow); }
+.tag.strategy-fallback_lowest { background: rgba(107, 114, 128, 0.15); color: var(--text-dim); }
+
+/* Flag tags */
+.tag.flag-no_buy_box { background: var(--yellow-bg); color: var(--yellow); }
+.tag.flag-buy_box_is_fbm { background: rgba(59, 130, 246, 0.1); color: var(--accent); }
+.tag.flag-using_90d_avg { background: var(--yellow-bg); color: var(--yellow); }
+.tag.flag-using_90d_fba_avg { background: var(--yellow-bg); color: var(--yellow); }
+.tag.flag-no_fba_offers { background: rgba(107, 114, 128, 0.15); color: var(--text-dim); }
+.tag.flag-unknown_fulfillment { background: rgba(107, 114, 128, 0.15); color: var(--text-dim); }
+.tag.flag-insufficient_data { background: rgba(107, 114, 128, 0.15); color: var(--text-dim); }
+.tag.flag-hazmat { background: var(--red-bg); color: var(--red); font-weight: 600; }
+.tag.flag-ip_risk { background: var(--red-bg); color: var(--red); font-weight: 600; }
+.tag.flag-restricted { background: var(--red-bg); color: var(--red); font-weight: 600; }
+
+.tag + .tag { margin-left: 4px; }
+
+.alert-row { background: rgba(239, 68, 68, 0.03); }
+
+/* Mini FBA/FBM tags next to prices */
+.mini-tag {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 3px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.mini-tag.fba { background: var(--green-bg); color: var(--green); }
+.mini-tag.fbm { background: var(--yellow-bg); color: var(--yellow); }
+
+.bold { font-weight: 600 !important; }
+
+/* Flagged stat */
+.stat.flagged {
+  border-color: rgba(245, 158, 11, 0.3);
+  background: rgba(245, 158, 11, 0.05);
+}
+.stat.flagged .stat-num { color: var(--yellow); }
+
 /* Responsive */
 @media (max-width: 768px) {
   .app { padding: 12px; }
@@ -718,4 +836,5 @@ input[type="checkbox"] {
   .table-actions { width: 100%; }
   .filter-tabs { width: 100%; }
   .filter-tabs button { flex: 1; text-align: center; }
+  .detail-grid { grid-template-columns: repeat(2, 1fr); }
 }
